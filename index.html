@@ -54,7 +54,106 @@ function draw(text, number, total) {
   lines.forEach((line, i) => ctx.fillText(line, 640, 360 - (lines.length - 1) * 32 + i * 64));
 }
 
+
 document.getElementById('play').onclick = async () => {
+  const button = document.getElementById('play');
+  const prompt = document.getElementById('story').value.trim();
+
+  if (!prompt) {
+    alert('Maglagay muna ng kuwento.');
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = 'Generating AI Video...';
+
+  try {
+    // Create video
+    const response = await fetch('/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'create',
+        prompt: prompt
+      })
+    });
+
+    const created = await response.json();
+
+    if (!response.ok) {
+      throw new Error(created.error || created.message || 'Generation failed');
+    }
+
+    const projectId = created.id;
+
+    if (!projectId) {
+      throw new Error('No project ID returned.');
+    }
+
+    // Check video status
+    let result;
+
+    for (let i = 0; i < 90; i++) {
+      await new Promise(resolve => setTimeout(resolve, 5000));
+
+      const statusResponse = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'status',
+          projectId: projectId
+        })
+      });
+
+      result = await statusResponse.json();
+
+      if (!statusResponse.ok) {
+        throw new Error(result.error || 'Status check failed');
+      }
+
+      if (result.status === 'complete') break;
+
+      if (result.status === 'error' || result.status === 'canceled') {
+        throw new Error('Video generation failed.');
+      }
+
+      button.textContent = 'Rendering: ' + result.status;
+    }
+
+    if (!result || result.status !== 'complete') {
+      throw new Error('Generation is taking too long. Check again later.');
+    }
+
+    const videoUrl = result.downloads?.[0]?.url;
+
+    if (!videoUrl) {
+      throw new Error('Video download URL not found.');
+    }
+
+    let video = document.getElementById('resultVideo');
+
+    if (!video) {
+      video = document.createElement('video');
+      video.id = 'resultVideo';
+      video.controls = true;
+      video.style.width = '100%';
+      video.style.marginTop = '15px';
+      canvas.insertAdjacentElement('afterend', video);
+    }
+
+    video.src = videoUrl;
+    video.load();
+
+    button.textContent = 'Video Ready!';
+
+  } catch (error) {
+    alert(error.message);
+    button.textContent = 'Gawin ang pelikula';
+  } finally {
+    button.disabled = false;
+  }
+};
+ = async () => {
   clearInterval(timer);
   const scenes = (document.getElementById('story').value.match(/[^.!?]+[.!?]*/g) || [])
     .map(s => s.trim()).filter(Boolean);
