@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="tl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Movie Generator (Demo)</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:720px;margin:auto;padding:16px}
+  textarea{width:100%;box-sizing:border-box;padding:10px;font:inherit}
+  button{padding:10px 18px;margin:10px 0;font:inherit;cursor:pointer}
+  canvas{width:100%;border-radius:8px;background:#000}
+</style>
+</head>
+<body>
+<h1>AI Movie Generator (Demo)</h1>
+<p>Mag-type ng kuwento. Bawat pangungusap ay isang eksena. Puwede kang pumili ng larawan para sa mga eksena. Wala pang totoong AI.</p>
+<textarea id="story" rows="5">May isang batang nangangarap lumipad. Gumawa siya ng pakpak mula sa karton. Isang gabi, dinala siya ng hangin sa mga bituin.</textarea>
+<p><label>Mga larawan: <input id="photos" type="file" accept="image/*" multiple></label></p>
+<button id="play">Gawin ang pelikula</button>
+<canvas id="screen" width="1280" height="720"></canvas>
+<script>
+const canvas = document.getElementById('screen');
+const ctx = canvas.getContext('2d');
+let timer;
+let images = [];
+
+function draw(text, number, total) {
+  const hue = (number * 67) % 360;
+  const bg = ctx.createLinearGradient(0, 0, 1280, 720);
+  bg.addColorStop(0, `hsl(${hue},60%,25%)`);
+  bg.addColorStop(1, `hsl(${hue + 60},60%,12%)`);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1280, 720);
+  const img = images[number - 1];
+  if (img) {
+    const scale = Math.max(1280 / img.width, 720 / img.height);
+    const w = img.width * scale, h = img.height * scale;
+    ctx.drawImage(img, (1280 - w) / 2, (720 - h) / 2, w, h);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(0, 0, 1280, 720);
+  }
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.font = '32px system-ui';
+  ctx.fillText(`Eksena ${number} / ${total}`, 640, 80);
+
+  ctx.font = '48px system-ui';
+  const lines = [''];
+  for (const word of text.split(/\s+/)) {
+    const test = (lines[lines.length - 1] + ' ' + word).trim();
+    if (ctx.measureText(test).width > 1100 && lines[lines.length - 1]) lines.push(word);
+    else lines[lines.length - 1] = test;
+  }
+  lines.forEach((line, i) => ctx.fillText(line, 640, 360 - (lines.length - 1) * 32 + i * 64));
+}
+
+document.getElementById('play').onclick = async () => {
+  clearInterval(timer);
+  const scenes = (document.getElementById('story').value.match(/[^.!?]+[.!?]*/g) || [])
+    .map(s => s.trim()).filter(Boolean);
+  if (!scenes.length) return alert('Maglagay muna ng kuwento.');
+  const files = [...document.getElementById('photos').files]
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  images = await Promise.all(files.map(f => createImageBitmap(f).catch(() => null)));
+  clearInterval(timer);
+  let i = 0;
+  draw(scenes[0], 1, scenes.length);
+  timer = setInterval(() => {
+    if (++i >= scenes.length) return clearInterval(timer);
+    draw(scenes[i], i + 1, scenes.length);
+  }, 3500);
+};
+</script>
+</body>
+</html>
